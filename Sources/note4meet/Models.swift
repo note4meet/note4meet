@@ -15,6 +15,8 @@ struct Meeting: Identifiable, Hashable {
     let location: String?
     let eventNotes: String?
     let eventURL: URL?
+    /// E-Mail-Adressen der Eingeladenen, ohne eigene Adressen und Räume.
+    var attendeeEmails: [String] = []
 
     var joinURL: URL? {
         MeetingLink.find(in: [eventURL?.absoluteString, location, eventNotes])
@@ -50,7 +52,10 @@ struct MeetingNote: Codable, Identifiable, Equatable {
     var nextSteps: [AgendaItem] = []
     var projects: [AgendaItem] = []
     var people: String = ""
-    var links: String = ""
+    /// Aus dem Kalendereintrag übernommene Adressen (auch inzwischen gelöschte).
+    var importedEmails: [String] = []
+    /// Früheres Feld „Links“; wird beim Laden verteilt (siehe migrateLegacyLinks).
+    var legacyLinks: String = ""
     var notes: String = ""
 
     var updatedAt: Date = Date()
@@ -77,9 +82,10 @@ struct MeetingNote: Codable, Identifiable, Equatable {
          filledProjects.filter { !$0.done && !$0.sentToThings })
     }
 
+    /// Kein eigener Inhalt. Übernommene Adressen allein zählen nicht und lösen kein Briefing aus.
     var isEmpty: Bool {
         filledAgenda.isEmpty && filledNextSteps.isEmpty && filledProjects.isEmpty && attachments.isEmpty
-            && [goal, people, links, notes].allSatisfy {
+            && [goal, ownPeopleText, legacyLinks, notes].allSatisfy {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
@@ -89,7 +95,6 @@ struct MeetingNote: Codable, Identifiable, Equatable {
         let all: [(String, String, String)] = [
             ("Ziel", "target", goal),
             ("Teilnehmer & Kontext", "person.2", people),
-            ("Links", "link", links),
             ("Notizen", "note.text", notes),
         ]
         return all.compactMap { label, icon, text in
@@ -101,7 +106,8 @@ struct MeetingNote: Codable, Identifiable, Equatable {
     // Eigenes Decoding: ältere Notizen speicherten die Agenda als Freitext.
     // Jede Zeile davon wird zu einem Checklistenpunkt.
     enum CodingKeys: String, CodingKey {
-        case id, title, start, end, calendarTitle, goal, agenda, attachments, nextSteps, projects, people, links, notes, updatedAt
+        case id, title, start, end, calendarTitle, goal, agenda, attachments, nextSteps, projects, people, importedEmails, notes, updatedAt
+        case legacyLinks = "links"
     }
 
     init(from decoder: Decoder) throws {
@@ -113,7 +119,8 @@ struct MeetingNote: Codable, Identifiable, Equatable {
         calendarTitle = try c.decodeIfPresent(String.self, forKey: .calendarTitle) ?? ""
         goal = try c.decodeIfPresent(String.self, forKey: .goal) ?? ""
         people = try c.decodeIfPresent(String.self, forKey: .people) ?? ""
-        links = try c.decodeIfPresent(String.self, forKey: .links) ?? ""
+        importedEmails = (try? c.decodeIfPresent([String].self, forKey: .importedEmails)) ?? []
+        legacyLinks = try c.decodeIfPresent(String.self, forKey: .legacyLinks) ?? ""
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
         attachments = (try? c.decodeIfPresent([Attachment].self, forKey: .attachments)) ?? []
@@ -179,7 +186,7 @@ extension MeetingNote {
     func matches(_ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return true }
-        let texts: [String] = [title, calendarTitle, goal, people, links, notes]
+        let texts: [String] = [title, calendarTitle, goal, people, legacyLinks, notes]
         let listTexts: [String] = (agenda + nextSteps + projects).map(\.text)
         let fileTitles: [String] = attachments.map(\.title)
         return (texts + listTexts + fileTitles)

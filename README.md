@@ -10,7 +10,7 @@ note4meet is a small, free macOS menu bar app. Add a goal, an agenda, files and 
 
 - **Week view and list** of your meetings from the macOS Calendar app – including Google, Exchange and iCloud accounts added there. Events are only read, never changed.
 - **Briefing at meeting start** (or 1–15 minutes before), with a *Join* button for Zoom, Google Meet, Teams and Webex links.
-- **Per-meeting notes:** goal, agenda checklist, attendees & context, links, free notes – with bullet lists, next steps and projects.
+- **Per-meeting notes:** goal, agenda checklist, attendees & context (email addresses are added from the calendar event), free notes – with bullet lists, next steps and projects.
 - **Drag & drop** files from Finder, emails from Apple Mail and web links onto a meeting. A click opens them again.
 - **Send to Things:** next steps become to-dos for *Today*, projects become Things projects.
 - **Sync between your Macs** via your own iCloud Drive. No server, no account.

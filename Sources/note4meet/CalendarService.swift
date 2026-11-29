@@ -112,7 +112,6 @@ final class CalendarService: ObservableObject {
         reloadUpcoming()
     }
 
-    /// Standard: alle Kalender der beiden Google-Konten. Falls keiner passt, alle Kalender.
     /// Standardmäßig sichtbar: alle Kalender außer Geburtstagen.
     private static func isDefaultVisible(_ cal: EKCalendar) -> Bool {
         cal.type != .birthday
@@ -132,7 +131,7 @@ final class CalendarService: ObservableObject {
         let result = store.events(matching: predicate)
             .filter { $0.status != .canceled && !isDeclined($0) && !isHidden($0.title) }
             .sorted { $0.startDate < $1.startDate }
-            .map(Self.meeting(from:))
+            .map(meeting(from:))
         for m in result { cache[m.id] = m }
         return result
     }
@@ -152,9 +151,35 @@ final class CalendarService: ObservableObject {
         return base
     }
 
-    private static func meeting(from e: EKEvent) -> Meeting {
+    /// Adressen der Eingeladenen: ohne einen selbst, ohne Räume, Geräte und Gruppenkalender.
+    private func attendeeEmails(of e: EKEvent) -> [String] {
+        // Nur Kontonamen: freigegebene Kalender heißen oft wie die Adresse anderer Personen
+        var own = Set(calendars.map(\.source.title).filter { $0.contains("@") }.map { $0.lowercased() })
+        let people = (e.attendees ?? []) + [e.organizer].compactMap { $0 }
+        for p in people where p.isCurrentUser {
+            if let mail = Self.email(of: p) { own.insert(mail.lowercased()) }
+        }
+        var seen = own
+        return people.compactMap { p in
+            guard p.participantType != .room, p.participantType != .resource,
+                  let mail = Self.email(of: p),
+                  !mail.lowercased().hasSuffix("calendar.google.com"),
+                  seen.insert(mail.lowercased()).inserted
+            else { return nil }
+            return mail
+        }
+    }
+
+    private static func email(of p: EKParticipant) -> String? {
+        guard p.url.scheme?.lowercased() == "mailto" else { return nil }
+        let raw = String(p.url.absoluteString.dropFirst("mailto:".count))
+        let mail = (raw.removingPercentEncoding ?? raw).trimmingCharacters(in: .whitespaces)
+        return mail.contains("@") ? mail : nil
+    }
+
+    private func meeting(from e: EKEvent) -> Meeting {
         Meeting(
-            id: key(for: e),
+            id: Self.key(for: e),
             title: (e.title?.isEmpty == false ? e.title! : L("Ohne Titel")),
             start: e.startDate,
             end: e.endDate,
@@ -164,7 +189,8 @@ final class CalendarService: ObservableObject {
             calendarColor: Color(nsColor: e.calendar.color ?? .systemBlue),
             location: e.location,
             eventNotes: e.notes,
-            eventURL: e.url
+            eventURL: e.url,
+            attendeeEmails: attendeeEmails(of: e)
         )
     }
 }

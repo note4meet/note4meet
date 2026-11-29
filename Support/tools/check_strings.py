@@ -12,7 +12,7 @@ PATTERNS = [
     r'prompt:\s*' + LIT,
     r'\b(?:label|hint|placeholder|addLabel|title):\s*' + LIT,
     r'var (?:placeholder|addLabel) = ' + LIT,
-    r'case \w+ = ' + LIT,
+    r'case \w+ = (?="[A-ZÄÖÜ])' + LIT,   # Ansichtsnamen, keine Dateischlüssel
     r'\(\s*' + LIT + r',\s*"[a-z.0-9]+",\s*\w+\)',          # filledSections-Tupel
     r'sectionLabel\(\s*' + LIT,
 ]

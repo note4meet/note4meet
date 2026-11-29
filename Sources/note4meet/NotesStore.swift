@@ -54,10 +54,13 @@ final class NotesStore: ObservableObject {
 
     func hasNote(_ id: String) -> Bool { notes[id].map { !$0.isEmpty } ?? false }
 
+    /// Notizen mit eigenem Inhalt.
+    var filledNotes: [MeetingNote] { notes.values.filter { !$0.isEmpty } }
+
     /// Speichert die Notiz; leere Notizen werden entfernt.
     func save(_ note: MeetingNote) {
         var n = note
-        if n.isEmpty {
+        if n.canDiscard {
             guard notes[n.id] != nil else { return }
             notes[n.id] = nil
             removeFile(for: n.id)
@@ -92,11 +95,13 @@ final class NotesStore: ObservableObject {
         removeFile(for: id)
     }
 
-    /// Hält Titel und Zeit aktuell, falls das Meeting im Kalender geändert wurde.
+    /// Hält Titel, Zeit und Eingeladene aktuell, falls das Meeting im Kalender geändert wurde.
     func refreshSnapshots(from meetings: [Meeting]) {
         for m in meetings {
             guard var n = notes[m.id] else { continue }
-            if n.title != m.title || n.start != m.start || n.end != m.end || n.calendarTitle != m.calendarTitle {
+            let newAttendees = n.importAttendees(m.attendeeEmails)
+            if newAttendees { n.updatedAt = Date() }
+            if newAttendees || n.title != m.title || n.start != m.start || n.end != m.end || n.calendarTitle != m.calendarTitle {
                 n.title = m.title
                 n.start = m.start
                 n.end = m.end
@@ -108,7 +113,7 @@ final class NotesStore: ObservableObject {
     }
 
     func search(_ query: String) -> [MeetingNote] {
-        notes.values.filter { $0.matches(query) }.sorted { $0.start > $1.start }
+        filledNotes.filter { $0.matches(query) }.sorted { $0.start > $1.start }
     }
 
     // MARK: Persistenz & Sync
@@ -220,6 +225,12 @@ final class NotesStore: ObservableObject {
             try? FileManager.default.removeItem(at: notesDir.appendingPathComponent(file))
             known[file] = nil
         }
+        // Früheres Feld „Links“ einmalig verteilen
+        for var n in merged.values where n.migrateLegacyLinks() {
+            n.updatedAt = Date()
+            merged[n.id] = n
+            write(n)
+        }
         if merged != notes { notes = merged }
         lastSync = Date()
     }
@@ -263,7 +274,7 @@ final class NotesStore: ObservableObject {
 
     func markdown() -> String {
         var out = "# " + L("Meeting-Notizen") + "\n\n" + L("Exportiert am %@, %@", Fmt.dayShort(Date()), Fmt.time(Date())) + "\n"
-        for n in notes.values.sorted(by: { $0.start > $1.start }) {
+        for n in filledNotes.sorted(by: { $0.start > $1.start }) {
             out += "\n---\n\n" + Self.markdown(n, level: 2)
         }
         return out
@@ -282,7 +293,7 @@ final class NotesStore: ObservableObject {
             out += "\n"
         }
         if !n.attachments.isEmpty {
-            out += "\n\(h)# \(L("Dateien & E-Mails"))\n\n"
+            out += "\n\(h)# \(L("Links, Dateien und E-Mails"))\n\n"
             out += n.attachments.map { a in
                 let link = a.exportLink.replacingOccurrences(of: " ", with: "%20")
                 return "- [\(a.title)](\(link))"
@@ -303,7 +314,7 @@ final class NotesStore: ObservableObject {
             out += "\n"
         }
         if !n.attachments.isEmpty {
-            out += "\n\(L("Dateien & E-Mails").uppercased())\n"
+            out += "\n\(L("Links, Dateien und E-Mails").uppercased())\n"
             out += n.attachments.map { "\($0.title): \($0.exportLink)" }.joined(separator: "\n") + "\n"
         }
         return out

@@ -106,7 +106,7 @@ struct SettingsView: View {
             }
 
             Section("Daten") {
-                LabeledContent("Notizen gespeichert", value: "\(store.notes.count)")
+                LabeledContent("Notizen gespeichert", value: "\(store.filledNotes.count)")
                 HStack {
                     Button("Als Markdown exportieren …") { store.export(asJSON: false) }
                     Button("Als JSON exportieren …") { store.export(asJSON: true) }

@@ -28,10 +28,8 @@ struct NoteEditorView: View {
                     AgendaChecklist(items: $draft.agenda)
                 }
                 BulletField(label: "Teilnehmer & Kontext", icon: "person.2",
-                            hint: "Wer ist dabei, was ist der Hintergrund?", text: $draft.people, minHeight: 60)
-                Field(label: "Links", icon: "link", hint: "Dokumente, Decks, CRM-Eintrag …") {
-                    PlainEditor(text: $draft.links, minHeight: 44)
-                }
+                            hint: "Wer ist dabei, was ist der Hintergrund?", text: $draft.people, minHeight: 60,
+                            footnote: importNote)
                 attachmentsSection
 
                 BulletField(label: "Notizen", icon: "note.text", hint: "Alles Weitere",
@@ -58,13 +56,29 @@ struct NoteEditorView: View {
         .onChange(of: store.note(for: draft.id)) { _, synced in
             if let synced, !synced.sameContent(as: draft) { draft = synced }
         }
+        .onAppear(perform: importAttendees)
+        .onChange(of: meeting?.attendeeEmails) { importAttendees() }
         .confirmationDialog("Notizen zu diesem Meeting löschen?", isPresented: $confirmDelete) {
             Button("Löschen", role: .destructive) {
                 store.delete(draft.id)
-                draft.goal = ""; draft.agenda = []; draft.attachments = []; draft.nextSteps = []; draft.projects = []; draft.people = ""; draft.links = ""; draft.notes = ""
+                draft.goal = ""; draft.agenda = []; draft.attachments = []; draft.nextSteps = []; draft.projects = []; draft.people = ""; draft.importedEmails = []; draft.notes = ""
+                importAttendees()
                 if meeting == nil { windows.selection = nil }
             }
         }
+    }
+
+    /// Adressen aus dem Kalendereintrag übernehmen; Einträge vergangener Tage bleiben, wie sie sind.
+    private func importAttendees() {
+        guard let meeting, meeting.end >= Calendar.current.startOfDay(for: Date()) else { return }
+        draft.importAttendees(meeting.attendeeEmails)
+    }
+
+    private var importNote: String? {
+        let count = draft.visibleImportedEmails.count
+        if count == 0 { return nil }
+        return count == 1 ? L("1 E-Mail-Adresse aus dem Kalendereintrag übernommen")
+            : L("%d E-Mail-Adressen aus dem Kalendereintrag übernommen", count)
     }
 
     private var header: some View {
@@ -148,7 +162,7 @@ struct NoteEditorView: View {
     private var attachmentsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Label("Dateien & E-Mails", systemImage: "paperclip").font(.headline)
+                Label("Links, Dateien und E-Mails", systemImage: "paperclip").font(.headline)
                 Text("Klick öffnet, Rechtsklick für mehr").font(.caption).foregroundStyle(.tertiary)
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -205,7 +219,7 @@ struct NoteEditorView: View {
             if let meeting, !draft.isEmpty {
                 Button("Meldung testen") { windows.showBriefing(meeting: meeting) }
             }
-            if store.note(for: draft.id) != nil {
+            if store.hasNote(draft.id) {
                 Button("Löschen", role: .destructive) { confirmDelete = true }
             }
         }
@@ -242,6 +256,8 @@ private struct BulletField: View {
     let hint: String
     @Binding var text: String
     let minHeight: CGFloat
+    /// Kleine Zeile unter dem Feld.
+    var footnote: String?
     @StateObject private var controller = BulletEditorController()
 
     var body: some View {
@@ -262,19 +278,9 @@ private struct BulletField: View {
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12)))
+            if let footnote {
+                Text(footnote).font(.caption).foregroundStyle(.secondary)
+            }
         }
-    }
-}
-
-private struct PlainEditor: View {
-    @Binding var text: String
-    let minHeight: CGFloat
-
-    var body: some View {
-        TextEditor(text: $text)
-            .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
-            .frame(minHeight: minHeight)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

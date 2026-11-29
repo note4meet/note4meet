@@ -36,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             state.scheduler.start()
+            // Nur für Tests: `--check-attendees` zählt pro Konto, wie viele Termine Adressen liefern
+            if CommandLine.arguments.contains("--check-attendees") {
+                for (account, list) in Dictionary(grouping: state.calendar.upcoming, by: \.accountTitle) {
+                    let with = list.filter { !$0.attendeeEmails.isEmpty }
+                    let line = "\(account): \(list.count) Termine, \(with.count) mit Adressen, \(with.flatMap(\.attendeeEmails).count) Adressen"
+                    FileHandle.standardError.write(Data((line + "\n").utf8))
+                }
+                FileHandle.standardError.write(Data("Zugriff: \(state.calendar.hasAccess)\n".utf8))
+            }
             // Nur für Tests: `--test-briefing` zeigt das Briefing der zuletzt bearbeiteten Notiz
             if CommandLine.arguments.contains("--test-briefing"),
                let n = state.store.notes.values.max(by: { $0.updatedAt < $1.updatedAt }) {
